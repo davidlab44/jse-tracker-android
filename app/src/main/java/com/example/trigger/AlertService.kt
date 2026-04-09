@@ -17,15 +17,17 @@ package com.example.trigger
 
 import android.app.*
 import android.content.Intent
+import android.media.MediaPlayer
 import android.os.*
 import android.util.Log
 import org.eclipse.paho.client.mqttv3.*
 import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence
 import java.util.concurrent.Executors
-
+import android.provider.Settings
 class AlertService : Service() {
 
     private val TAG = "ALERT_SERVICE"
+    private lateinit var overlayManager: OverlayManager
 
     private lateinit var mqttClient: MqttAsyncClient
     private val executor = Executors.newSingleThreadExecutor()
@@ -36,15 +38,28 @@ class AlertService : Service() {
 
     private var lastMessageTime = System.currentTimeMillis()
 
+
     override fun onCreate() {
         super.onCreate()
 
         Log.d(TAG, "🔥 Service creado")
 
+        // 🔥 INIT OVERLAY
+        overlayManager = OverlayManager(this)
+
         startForegroundService()
         connectMQTT()
         startWatchdog()
     }
+//    override fun onCreate() {
+//        super.onCreate()
+//
+//        Log.d(TAG, "🔥 Service creado")
+//
+//        startForegroundService()
+//        connectMQTT()
+//        startWatchdog()
+//    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -184,22 +199,114 @@ class AlertService : Service() {
     // -------------------------------
     // 🚨 TRIGGER
     // -------------------------------
+
+
     private fun triggerAlarm(data: String) {
 
         Log.d(TAG, "🚨 TRIGGER ACTIVADO")
 
-        // 🔥 actualizar estado global
         AlarmStateHolder.alarmData = data
 
-        // 🔥 traer app al frente SI está en background
+        // 🔥 VALIDAR PERMISO OVERLAY
+        if (!Settings.canDrawOverlays(this)) {
+
+            Log.e(TAG, "❌ SIN PERMISO OVERLAY")
+
+            // fallback
+            showFullScreenNotification(data)
+            return
+        }
+
+        // 🔥 SI TIENE PERMISO → mostrar overlay
+        overlayManager.showOverlay(data)
+        //triggerSoundAndVibration()
+    }
+
+    private var mediaPlayer: MediaPlayer? = null
+
+    private fun triggerSoundAndVibration() {
+
+        Log.d(TAG, "🔊 SONIDO + VIBRACIÓN")
+
+        val vibrator = getSystemService(VIBRATOR_SERVICE) as Vibrator
+
+        val pattern = longArrayOf(0, 500, 300, 500)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            vibrator.vibrate(
+                VibrationEffect.createWaveform(pattern, 0) // 🔥 loop infinito
+            )
+        } else {
+            vibrator.vibrate(pattern, 0)
+        }
+
+        mediaPlayer?.release()
+        mediaPlayer = MediaPlayer.create(
+            this,
+            android.provider.Settings.System.DEFAULT_ALARM_ALERT_URI
+        )
+        mediaPlayer?.isLooping = true
+        mediaPlayer?.start()
+    }
+//    private fun triggerAlarm(data: String) {
+//
+//        Log.d(TAG, "🚨 TRIGGER ACTIVADO")
+//
+//        // 🔥 actualizar estado global
+//        AlarmStateHolder.alarmData = data
+//
+//        // 🔥 traer app al frente SI está en background
+//        val intent = Intent(this, MainActivity::class.java).apply {
+//            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+//                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+//                    Intent.FLAG_ACTIVITY_CLEAR_TOP
+//            putExtra("data", data)
+//        }
+//        showFullScreenNotification(data)
+//    }
+
+    private fun showFullScreenNotification(data: String) {
+
+        val channelId = "alarm_channel"
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                channelId,
+                "Alarm Channel",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            }
+
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(channel)
+        }
+
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra("data", data)
         }
 
-        startActivity(intent)
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            0,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = Notification.Builder(this, channelId)
+            .setContentTitle("🚨 NUEVO EVENTO")
+            .setContentText("Abrir ahora")
+            .setSmallIcon(android.R.drawable.ic_dialog_alert)
+            .setPriority(Notification.PRIORITY_HIGH)
+            .setCategory(Notification.CATEGORY_CALL)
+            .setFullScreenIntent(pendingIntent, true) // 🔥 CLAVE
+            .build()
+
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.notify(999, notification)
     }
 
     override fun onDestroy() {

@@ -6,6 +6,8 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.core.content.ContextCompat
+import android.provider.Settings
+import android.net.Uri
 
 class MainActivity : ComponentActivity() {
 
@@ -23,6 +25,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             AlarmApp()
         }
+        checkOverlayPermission()
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -31,6 +34,16 @@ class MainActivity : ComponentActivity() {
         intent?.getStringExtra("data")?.let {
             Log.d(TAG, "🚨 DATA onNewIntent: $it")
             AlarmStateHolder.alarmData = it
+        }
+    }
+
+    fun checkOverlayPermission() {
+        if (!Settings.canDrawOverlays(this)) {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:$packageName")
+            )
+            startActivity(intent)
         }
     }
 }
