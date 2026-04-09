@@ -1,13 +1,17 @@
 package com.example.trigger
 
 import android.content.Context
+import android.content.Intent
+import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Build
+import android.util.Log
 import android.view.*
-import android.widget.*
-import android.graphics.Color
+import android.widget.TextView
 
 class OverlayManager(private val context: Context) {
+
+    private val TAG = "OverlayManager"
 
     private var windowManager: WindowManager? = null
     private var overlayView: View? = null
@@ -18,15 +22,15 @@ class OverlayManager(private val context: Context) {
 
         windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
-        val inflater = LayoutInflater.from(context)
-        overlayView = inflater.inflate(android.R.layout.simple_list_item_1, null)
+        val textView = TextView(context).apply {
+            this.text = "🚨 ALERTA\n\n$text\n\n(Tocar para cerrar)"
+            setTextColor(Color.WHITE)
+            textSize = 22f
+            setBackgroundColor(Color.parseColor("#CC0000")) // rojo fuerte
+            gravity = Gravity.CENTER
+        }
 
-        val textView = overlayView!!.findViewById<TextView>(android.R.id.text1)
-        textView.text = "🚨 ALERTA\n$text"
-        textView.setTextColor(Color.WHITE)
-        textView.textSize = 22f
-        textView.setBackgroundColor(Color.RED)
-        textView.gravity = Gravity.CENTER
+        overlayView = textView
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -35,25 +39,40 @@ class OverlayManager(private val context: Context) {
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             else
                 WindowManager.LayoutParams.TYPE_PHONE,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
             PixelFormat.TRANSLUCENT
         )
 
         params.gravity = Gravity.CENTER
 
-        windowManager?.addView(overlayView, params)
+        try {
+            windowManager?.addView(overlayView, params)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error agregando overlay", e)
+            return
+        }
 
-        // 🔥 cerrar al tocar
         overlayView?.setOnClickListener {
+            Log.d(TAG, "🛑 Overlay tocado → STOP")
+
+            val intent = Intent(context, AlertService::class.java).apply {
+                action = "STOP_ALARM"
+            }
+            context.startService(intent)
+
             removeOverlay()
         }
     }
 
     fun removeOverlay() {
-        if (overlayView != null) {
-            windowManager?.removeView(overlayView)
-            overlayView = null
+        try {
+            if (overlayView != null) {
+                windowManager?.removeView(overlayView)
+                overlayView = null
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error removiendo overlay", e)
         }
     }
 }

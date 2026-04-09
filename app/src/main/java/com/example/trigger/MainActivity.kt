@@ -15,16 +15,31 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         Log.d(TAG, "🟢 onCreate")
+
+        // 🔥 1. DETENER ALARMA SI VENIMOS DE NOTIFICACIÓN / OVERLAY
+        val stopIntent = Intent(this, AlertService::class.java).apply {
+            action = "STOP_ALARM"
+        }
+        startService(stopIntent)
+
+        // 🔥 2. ARRANCAR SERVICE SI NO ESTÁ CORRIENDO
         val serviceIntent = Intent(this, AlertService::class.java)
         ContextCompat.startForegroundService(this, serviceIntent)
+
+        // 🔥 3. CAPTURAR DATA
         intent?.getStringExtra("data")?.let {
             Log.d(TAG, "🚨 DATA onCreate: $it")
             AlarmStateHolder.alarmData = it
         }
+
+        // 🔥 4. UI
         setContent {
             AlarmApp()
         }
+
+        // 🔥 5. PERMISOS
         checkOverlayPermission()
     }
 
