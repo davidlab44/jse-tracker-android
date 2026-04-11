@@ -23,7 +23,7 @@ class OverlayManager(private val context: Context) {
         windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
         val textView = TextView(context).apply {
-            this.text = "🚨 ALERTA\n\n$text\n\n(Tocar para cerrar)"
+            this.text = "🚨 ALERTA\n\nPlexa pendiente\n\n$text\n\n(Tocar para cerrar)"
             setTextColor(Color.WHITE)
             textSize = 22f
             setBackgroundColor(Color.parseColor("#CC0000")) // rojo fuerte
